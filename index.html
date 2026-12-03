@@ -822,14 +822,26 @@ footer{
     return { cols: cols, total: cursor, lines: lines, connectors: connectors, outputs: outputs, bouts: S.length };
   }
 
-  // Full team names: a name too long for its line gets a smaller font (down to 60%).
+  // A name too long for its line gets a smaller font (down to 60%). With
+  // uniform names (the public page) every team name then uses the smallest of
+  // those sizes, so the whole bracket reads at one size.
   function fitNames(root) {
-    Array.prototype.forEach.call(root.querySelectorAll('.br-name'), function (el) {
-      var b = el.querySelector('b'); if (!b) return;
-      if (!el.dataset.fs) el.dataset.fs = parseFloat(el.style.fontSize) || 16;
-      var base = parseFloat(el.dataset.fs); b.style.fontSize = '';
-      var over = el.scrollWidth - el.clientWidth, w = b.scrollWidth;   // includes the colour tag and "L · Bout 3"
-      if (over > 0 && w > 0) b.style.fontSize = Math.max(base * 0.6, base * (w - over - 2) / w) + 'px';
+    var conts = root.querySelectorAll ? Array.prototype.slice.call(root.querySelectorAll('[data-br]')) : [];
+    if (root.dataset && root.dataset.br) conts.push(root);
+    conts.forEach(function (c) {
+      var bs = [];
+      Array.prototype.forEach.call(c.querySelectorAll('.br-name'), function (el) {
+        var b = el.querySelector('b'); if (!b) return;
+        if (!el.dataset.fs) el.dataset.fs = parseFloat(el.style.fontSize) || 16;
+        var base = parseFloat(el.dataset.fs); b.style.fontSize = '';
+        var over = el.scrollWidth - el.clientWidth, w = b.scrollWidth;   // includes the colour tag and "L · Bout 3"
+        if (over > 0 && w > 0) b.style.fontSize = Math.max(base * 0.6, base * (w - over - 2) / w) + 'px';
+        bs.push(b);
+      });
+      if (c.dataset.br === 'u' && bs.length) {
+        var min = Math.min.apply(null, bs.map(function (b) { return parseFloat(getComputedStyle(b).fontSize) || 16; }));
+        bs.forEach(function (b) { b.style.fontSize = min + 'px'; });
+      }
     });
   }
 
@@ -884,6 +896,7 @@ footer{
     });
     svg.push('</svg>');
     container.innerHTML = svg.join('') + html.join('');
+    container.dataset.br = opts.uniformNames ? 'u' : '1';
     fitNames(container);
     if (!window.__cjlFontHook && document.fonts && document.fonts.ready) {   // re-fit once the web font arrives
       window.__cjlFontHook = true;
@@ -916,6 +929,14 @@ let latestBouts = null; // server-fed match history, shared by every visitor
 // idle instead of leaving a stale match frozen on screen indefinitely.
 const STALE_MATCH_MS = 90 * 1000; // 90 seconds
 
+// Red/blue anklets can be swapped on the control panel: show the red athlete
+// (and their team) on the red side, like the matside screens.
+function swapView(d) {
+  if (!d || !(d.swap === true || d.swap === 'true')) return d;
+  const v = Object.assign({}, d);
+  ['name','school','short','color','logo','pts','teamPts','stalling','penalties'].forEach(f => { v[f + '1'] = d[f + '2']; v[f + '2'] = d[f + '1']; });
+  return v;
+}
 function connectMat(matId) {
   const sock = new WebSocket(RELAY_URL);
   sock.onopen = function() {
@@ -927,7 +948,7 @@ function connectMat(matId) {
     try {
       const d = JSON.parse(e.data);
       if (d.type === 'state') {
-        matStates[matId] = d;
+        matStates[matId] = swapView(d);
         lastUpdate[matId] = Date.now();
         render();
       } else if (d.type === 'controller') {
@@ -938,7 +959,7 @@ function connectMat(matId) {
         // Relay replays the last cached state (if still fresh) to newly-joined
         // clients under this type — without handling it, a status page opened
         // mid-match would show "No active match" until the next live update.
-        matStates[matId] = d.state;
+        matStates[matId] = swapView(d.state);
         lastUpdate[matId] = Date.now();
         render();
       }
@@ -1155,7 +1176,7 @@ function renderBrackets() {
     const avail = Math.max(320, (container.clientWidth || 800) - 4);
     const W = Math.max(avail, L0.cols.length * 190), H = Math.round(Math.max(280, 50 + L0.total * 56));
     container.innerHTML = '<div class="bracket-scroll"><div class="br-lines" id="brLines" style="width:' + W + 'px;height:' + H + 'px"></div></div>';
-    CJLRR.drawBracket(document.getElementById('brLines'), allBouts, divName, side);
+    CJLRR.drawBracket(document.getElementById('brLines'), allBouts, divName, side, { uniformNames: true });   // one size for every team name
     return;
   }
 
