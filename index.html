@@ -434,6 +434,32 @@ body{
 }
 .supermatch-grid .bracket-bout{min-width:0;}
 
+/* ── Rosters tab ── */
+.roster-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:14px;min-width:0;max-width:100%;}
+#rostersView{min-width:0;max-width:100%;}
+#rosterContent{min-width:0;}
+.roster-card{min-width:0;}
+.roster-search{flex:1 1 200px;min-width:0;width:100%;background:var(--navy-mid);border:1px solid var(--line);border-radius:10px;color:var(--text);padding:10px 14px;font-family:'Barlow',sans-serif;font-size:14px;outline:none;}
+.roster-search::placeholder{color:var(--muted);}
+.roster-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(300px,100%),1fr));gap:14px;min-width:0;}
+.roster-card{background:linear-gradient(180deg, var(--navy-mid), var(--navy));border:1px solid var(--line);border-radius:12px;overflow:hidden;box-shadow:var(--shadow-soft);}
+.roster-head{display:flex;align-items:center;gap:12px;padding:12px 14px;border-bottom:1px solid var(--line);border-left:5px solid var(--team,#888);}
+.roster-logo{width:40px;height:40px;border-radius:8px;background:#fff;display:grid;place-items:center;flex:none;overflow:hidden;}
+.roster-logo img{max-width:86%;max-height:86%;object-fit:contain;}
+.roster-logo.mono{background:var(--team,#555);color:#fff;font-family:'Barlow Condensed',sans-serif;font-weight:900;font-size:13px;}
+.roster-team{font-family:'Barlow Condensed',sans-serif;font-weight:800;font-size:19px;letter-spacing:.5px;text-transform:uppercase;line-height:1.1;min-width:0;}
+.roster-count{margin-left:auto;font-size:11px;color:var(--muted);letter-spacing:1px;text-transform:uppercase;white-space:nowrap;}
+.roster-div{padding:8px 14px 10px;}
+.roster-div + .roster-div{border-top:1px solid rgba(232,184,75,0.15);}
+.roster-div-label{font-size:10px;color:var(--gold-light);letter-spacing:2px;text-transform:uppercase;font-weight:700;margin:4px 0 6px;}
+.roster-row{display:flex;align-items:center;gap:10px;padding:5px 0;font-size:15px;}
+.roster-row .nm{flex:1;min-width:0;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+.roster-row .gym{color:var(--muted);font-size:12px;margin-left:6px;font-weight:500;}
+.roster-row .alt{font-size:9px;letter-spacing:1px;color:var(--muted);border:1px solid rgba(169,177,207,.4);border-radius:4px;padding:1px 5px;text-transform:uppercase;}
+.belt{flex:none;font-size:10px;font-weight:700;letter-spacing:1px;text-transform:uppercase;padding:2px 8px;border-radius:10px;border:1px solid rgba(255,255,255,.2);}
+.belt.white{background:#f2f2f2;color:#111;}.belt.blue{background:#1f4fbf;color:#fff;}.belt.purple{background:#6b2fa0;color:#fff;}
+.belt.brown{background:#6b4226;color:#fff;}.belt.black{background:#111;color:#fff;border-color:#c22a3e;}.belt.none{background:transparent;color:var(--muted);}
+.roster-empty{color:var(--muted);text-align:center;padding:30px 0;}
 /* Round robin divisions: standings table + results by round */
 .rr-standings{width:100%;border-collapse:separate;border-spacing:0 6px;margin-bottom:18px;}
 .rr-standings th{font-family:'Barlow',sans-serif;font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;font-weight:600;padding:0 8px 2px;text-align:center;}
@@ -545,6 +571,7 @@ footer{
       <button class="tab-btn active" id="tabLiveBtn" onclick="switchTab('live')">Live</button>
       <button class="tab-btn" id="tabHistoryBtn" onclick="switchTab('history')">Match History</button>
       <button class="tab-btn" id="tabBracketsBtn" onclick="switchTab('brackets')">Brackets</button>
+      <button class="tab-btn" id="tabRostersBtn" onclick="switchTab('rosters')">Rosters</button>
     </div>
   </div>
 
@@ -561,6 +588,14 @@ footer{
   <div class="mats" id="bracketsView" style="display:none;">
     <div class="division-pills" id="divisionPills"></div>
     <div id="bracketContent"></div>
+  </div>
+
+  <div class="mats" id="rostersView" style="display:none;flex-direction:column;">
+    <div class="roster-tools">
+      <div class="division-pills" id="rosterPills" style="margin:0;flex:1 1 100%;min-width:0;max-width:100%;overflow-x:auto;"></div>
+      <input class="roster-search" id="rosterSearch" type="search" placeholder="Search athletes or teams" oninput="renderRosters()">
+    </div>
+    <div id="rosterContent"></div>
   </div>
 
   <footer>Real-time mat status</footer>
@@ -1096,6 +1131,9 @@ function connectBracket() {
       if (d.type === 'bracket' && d.data) {
         allBouts = d.data;
         renderBrackets();
+      } else if (d.type === 'rosters' && Array.isArray(d.data)) {
+        rosterData = d.data;
+        if (document.getElementById('rostersView').style.display !== 'none') renderRosters();
       }
     } catch(err) {}
   };
@@ -1386,6 +1424,10 @@ function switchTab(tab){
   const mats = document.getElementById('mats');
   const historyMats = document.getElementById('historyMats');
   const bracketsView = document.getElementById('bracketsView');
+  const rostersBtn = document.getElementById('tabRostersBtn');
+  const rostersView = document.getElementById('rostersView');
+  rostersBtn.classList.remove('active');
+  rostersView.style.display = 'none';
 
   liveBtn.classList.remove('active');
   historyBtn.classList.remove('active');
@@ -1401,11 +1443,48 @@ function switchTab(tab){
     historyBtn.classList.add('active');
     historyMats.style.display = 'flex';
     renderHistory();
+  } else if (tab === 'rosters') {
+    rostersBtn.classList.add('active');
+    rostersView.style.display = 'flex';
+    renderRosters();
   } else {
     bracketsBtn.classList.add('active');
     bracketsView.style.display = 'flex';
     renderBrackets();
   }
+}
+
+// ── Rosters tab: every athlete entered for this tournament, by team ──
+let rosterData = [], rosterDiv = 'all';
+function setRosterDiv(d) { rosterDiv = d; renderRosters(); }
+function beltClass(b) { const k = String(b || '').toLowerCase().replace(/[^a-z]/g, ''); return ['white','blue','purple','brown','black'].indexOf(k) !== -1 ? k : 'none'; }
+function renderRosters() {
+  const box = document.getElementById('rosterContent'), pills = document.getElementById('rosterPills');
+  if (!box) return;
+  const divs = [['all', 'All'], ["Men's Quintet", "Men's"], ["Women's 3-on-3", "Women's"], ['Supermatch', 'Supermatch']]
+    .filter(d => d[0] === 'all' || rosterData.some(t => t.divisions.some(x => x.name === d[0])));
+  if (!divs.some(d => d[0] === rosterDiv)) rosterDiv = 'all';
+  pills.innerHTML = divs.map(d => `<button class="division-pill${d[0] === rosterDiv ? ' active' : ''}" onclick="setRosterDiv('${d[0].replace(/'/g, "\\'")}')">${escText(d[1])}</button>`).join('');
+  if (!rosterData.length) { box.innerHTML = '<div class="roster-empty">Rosters show up here once the tournament is set up.</div>'; return; }
+  const q = (document.getElementById('rosterSearch').value || '').trim().toLowerCase();
+  const cards = rosterData.map(t => {
+    const teamHit = q && (t.team + ' ' + (t.short || '')).toLowerCase().indexOf(q) !== -1;
+    const sections = t.divisions.filter(d => rosterDiv === 'all' || d.name === rosterDiv).map(d => {
+      const list = d.athletes.filter(a => !q || teamHit || (a.first + ' ' + a.last + ' ' + a.name + ' ' + (a.gym || '')).toLowerCase().indexOf(q) !== -1);
+      if (!list.length) return '';
+      const label = d.name === "Men's Quintet" ? "Men's" : d.name === "Women's 3-on-3" ? "Women's" : 'Supermatch';
+      return `<div class="roster-div"><div class="roster-div-label">${label}</div>${list.map(a => `
+        <div class="roster-row"><span class="nm">${linkTo(a.profile, escText((a.first + ' ' + a.last).trim() || a.name))}${a.gym ? `<span class="gym">${escText(a.gym)}</span>` : ''}</span>
+          ${a.alt ? '<span class="alt">Alt</span>' : ''}<span class="belt ${beltClass(a.belt)}">${escText(a.belt || '—')}</span></div>`).join('')}</div>`;
+    }).join('');
+    if (!sections) return '';
+    const n = t.divisions.reduce((k, d) => k + d.athletes.length, 0);
+    const color = /^#[0-9a-f]{3,8}$/i.test(t.color || '') ? t.color : '#888';
+    const ini = (t.short && t.short.length <= 4 ? t.short : t.team.split(/\s+/).map(w => w[0]).join('').slice(0, 4)).toUpperCase();
+    const logo = t.logo ? `<div class="roster-logo"><img src="${escText(t.logo)}" alt="" onerror="this.parentNode.className='roster-logo mono';this.parentNode.textContent='${escText(ini)}'"></div>` : `<div class="roster-logo mono">${escText(t.open ? '★' : ini)}</div>`;
+    return `<div class="roster-card" style="--team:${color}"><div class="roster-head">${logo}<div class="roster-team">${linkTo(t.page, escText(t.team))}</div><div class="roster-count">${n} athlete${n === 1 ? '' : 's'}</div></div>${sections}</div>`;
+  }).join('');
+  box.innerHTML = cards ? `<div class="roster-grid">${cards}</div>` : '<div class="roster-empty">No athletes match that search.</div>';
 }
 
 function matchHistoryHtml(boutId, matches){
