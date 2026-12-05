@@ -257,14 +257,26 @@
     return { cols: cols, total: cursor, lines: lines, connectors: connectors, outputs: outputs, bouts: S.length };
   }
 
-  // Full team names: a name too long for its line gets a smaller font (down to 60%).
+  // A name too long for its line gets a smaller font (down to 60%). With
+  // uniform names (the public page) every team name then uses the smallest of
+  // those sizes, so the whole bracket reads at one size.
   function fitNames(root) {
-    Array.prototype.forEach.call(root.querySelectorAll('.br-name'), function (el) {
-      var b = el.querySelector('b'); if (!b) return;
-      if (!el.dataset.fs) el.dataset.fs = parseFloat(el.style.fontSize) || 16;
-      var base = parseFloat(el.dataset.fs); b.style.fontSize = '';
-      var over = el.scrollWidth - el.clientWidth, w = b.scrollWidth;   // includes the colour tag and "L · Bout 3"
-      if (over > 0 && w > 0) b.style.fontSize = Math.max(base * 0.6, base * (w - over - 2) / w) + 'px';
+    var conts = root.querySelectorAll ? Array.prototype.slice.call(root.querySelectorAll('[data-br]')) : [];
+    if (root.dataset && root.dataset.br) conts.push(root);
+    conts.forEach(function (c) {
+      var bs = [];
+      Array.prototype.forEach.call(c.querySelectorAll('.br-name'), function (el) {
+        var b = el.querySelector('b'); if (!b) return;
+        if (!el.dataset.fs) el.dataset.fs = parseFloat(el.style.fontSize) || 16;
+        var base = parseFloat(el.dataset.fs); b.style.fontSize = '';
+        var over = el.scrollWidth - el.clientWidth, w = b.scrollWidth;   // includes the colour tag and "L · Bout 3"
+        if (over > 0 && w > 0) b.style.fontSize = Math.max(base * 0.6, base * (w - over - 2) / w) + 'px';
+        bs.push(b);
+      });
+      if (c.dataset.br === 'u' && bs.length) {
+        var min = Math.min.apply(null, bs.map(function (b) { return parseFloat(getComputedStyle(b).fontSize) || 16; }));
+        bs.forEach(function (b) { b.style.fontSize = min + 'px'; });
+      }
     });
   }
 
@@ -284,6 +296,11 @@
     var xL = function (c) { return X0 + c * colW; }, xR = function (c) { return X0 + (c + 1) * colW - (c === ncol - 1 ? pad : 0); };
     // Full name on a team's first line (where it enters the bracket); short name after that.
     var nameFor = function (t, s, first) { return !first && s && s !== t ? s : t; };
+    // opts.teamLink(team) → a web address: the team name becomes a link (public page).
+    var B = function (team, text) {
+      var href = opts.teamLink && opts.teamLink(team);
+      return href ? '<a class="br-link" href="' + esc(href) + '" target="_blank" rel="noopener"><b>' + esc(text) + '</b></a>' : '<b>' + esc(text) + '</b>';
+    };
     var done = window.__cjlDone || (window.__cjlDone = {}), first = !window.__cjlDrawn;
     window.__cjlDrawn = true;
     var svg = ['<svg class="br-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'];
@@ -297,7 +314,7 @@
       var cls = 'br-line ' + ln.state + (fresh[ln.bout] && ln.state === 'win' ? ' fresh' : '');
       svg.push('<line class="' + cls + '" x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '"/>');
       var tx = xL(ln.col) + 10, name;
-      if (ln.team) name = (ln.color ? '<i style="background:' + esc(ln.color) + '"></i>' : '') + '<b>' + esc(nameFor(ln.team, ln.short, ln.entry)) + '</b>' +
+      if (ln.team) name = (ln.color ? '<i style="background:' + esc(ln.color) + '"></i>' : '') + B(ln.team, nameFor(ln.team, ln.short, ln.entry)) +
                           (ln.entry && ln.col > 0 ? '<span class="from">bye</span>' : '');
       else name = ln.label ? '<span class="ph">' + esc(ln.label) + '</span>' : '';
       if (ln.team && ln.from) name += '<span class="from">' + esc(ln.from) + '</span>';
@@ -315,10 +332,11 @@
       svg.push('<line class="br-line ' + (o.team ? 'win out' : 'pending') + (fresh[o.bout] ? ' fresh' : '') + '" x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '"/>');
       html.push('<div class="br-place" style="left:' + (x1 + 10) + 'px;top:' + (y + 4) + 'px;font-size:' + small + 'px">' + (o.place === 'Champion' ? '🏆 ' : '') + esc(o.place) + '</div>');
       if (o.team) html.push('<div class="br-name win champ' + (fresh[o.bout] ? ' fresh' : '') + '" style="left:' + (x1 + 10) + 'px;top:' + (y - font * 1.35) + 'px;width:' + (x2 - x1 - 16) + 'px;font-size:' + (font * 1.1) + 'px">' +
-                             (o.color ? '<i style="background:' + esc(o.color) + '"></i>' : '') + '<b>' + esc(nameFor(o.team, o.short, false)) + '</b></div>');
+                             (o.color ? '<i style="background:' + esc(o.color) + '"></i>' : '') + B(o.team, nameFor(o.team, o.short, false)) + '</div>');
     });
     svg.push('</svg>');
     container.innerHTML = svg.join('') + html.join('');
+    container.dataset.br = opts.uniformNames ? 'u' : '1';
     fitNames(container);
     if (!window.__cjlFontHook && document.fonts && document.fonts.ready) {   // re-fit once the web font arrives
       window.__cjlFontHook = true;

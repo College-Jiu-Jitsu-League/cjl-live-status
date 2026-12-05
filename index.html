@@ -326,6 +326,10 @@ body{
 }
 
 /* Line bracket (TrackWrestling style): one line per team, connectors per bout */
+.site-link{color:inherit;text-decoration:none;cursor:pointer;}
+.site-link:hover{text-decoration:underline;text-underline-offset:3px;}
+.br-name a.br-link{color:inherit;text-decoration:none;display:inline-flex;min-width:0;}
+.br-name a.br-link:hover b{text-decoration:underline;text-underline-offset:3px;}
 .br-lines{position:relative;font-family:'Barlow Condensed',sans-serif;color:#fff;}
 .br-svg{position:absolute;left:0;top:0;overflow:visible;}
 .br-line{stroke:#3d455e;stroke-width:3;stroke-linecap:round;}
@@ -861,6 +865,11 @@ footer{
     var xL = function (c) { return X0 + c * colW; }, xR = function (c) { return X0 + (c + 1) * colW - (c === ncol - 1 ? pad : 0); };
     // Full name on a team's first line (where it enters the bracket); short name after that.
     var nameFor = function (t, s, first) { return !first && s && s !== t ? s : t; };
+    // opts.teamLink(team) → a web address: the team name becomes a link (public page).
+    var B = function (team, text) {
+      var href = opts.teamLink && opts.teamLink(team);
+      return href ? '<a class="br-link" href="' + esc(href) + '" target="_blank" rel="noopener"><b>' + esc(text) + '</b></a>' : '<b>' + esc(text) + '</b>';
+    };
     var done = window.__cjlDone || (window.__cjlDone = {}), first = !window.__cjlDrawn;
     window.__cjlDrawn = true;
     var svg = ['<svg class="br-svg" width="' + W + '" height="' + H + '" viewBox="0 0 ' + W + ' ' + H + '">'];
@@ -874,7 +883,7 @@ footer{
       var cls = 'br-line ' + ln.state + (fresh[ln.bout] && ln.state === 'win' ? ' fresh' : '');
       svg.push('<line class="' + cls + '" x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '"/>');
       var tx = xL(ln.col) + 10, name;
-      if (ln.team) name = (ln.color ? '<i style="background:' + esc(ln.color) + '"></i>' : '') + '<b>' + esc(nameFor(ln.team, ln.short, ln.entry)) + '</b>' +
+      if (ln.team) name = (ln.color ? '<i style="background:' + esc(ln.color) + '"></i>' : '') + B(ln.team, nameFor(ln.team, ln.short, ln.entry)) +
                           (ln.entry && ln.col > 0 ? '<span class="from">bye</span>' : '');
       else name = ln.label ? '<span class="ph">' + esc(ln.label) + '</span>' : '';
       if (ln.team && ln.from) name += '<span class="from">' + esc(ln.from) + '</span>';
@@ -892,7 +901,7 @@ footer{
       svg.push('<line class="br-line ' + (o.team ? 'win out' : 'pending') + (fresh[o.bout] ? ' fresh' : '') + '" x1="' + x1 + '" y1="' + y + '" x2="' + x2 + '" y2="' + y + '"/>');
       html.push('<div class="br-place" style="left:' + (x1 + 10) + 'px;top:' + (y + 4) + 'px;font-size:' + small + 'px">' + (o.place === 'Champion' ? '🏆 ' : '') + esc(o.place) + '</div>');
       if (o.team) html.push('<div class="br-name win champ' + (fresh[o.bout] ? ' fresh' : '') + '" style="left:' + (x1 + 10) + 'px;top:' + (y - font * 1.35) + 'px;width:' + (x2 - x1 - 16) + 'px;font-size:' + (font * 1.1) + 'px">' +
-                             (o.color ? '<i style="background:' + esc(o.color) + '"></i>' : '') + '<b>' + esc(nameFor(o.team, o.short, false)) + '</b></div>');
+                             (o.color ? '<i style="background:' + esc(o.color) + '"></i>' : '') + B(o.team, nameFor(o.team, o.short, false)) + '</div>');
     });
     svg.push('</svg>');
     container.innerHTML = svg.join('') + html.join('');
@@ -934,9 +943,20 @@ const STALE_MATCH_MS = 90 * 1000; // 90 seconds
 function swapView(d) {
   if (!d || !(d.swap === true || d.swap === 'true')) return d;
   const v = Object.assign({}, d);
-  ['name','school','short','color','logo','pts','teamPts','stalling','penalties'].forEach(f => { v[f + '1'] = d[f + '2']; v[f + '2'] = d[f + '1']; });
+  ['name','school','short','color','logo','profile','page','pts','teamPts','stalling','penalties'].forEach(f => { v[f + '1'] = d[f + '2']; v[f + '2'] = d[f + '1']; });
   return v;
 }
+// Links to cjlofficial.org: athlete profiles (sent by the control panel) and
+// team pages (sent with the bracket). Text stays plain when there's no link.
+function safeHref(u) { return /^https:\/\/(www\.)?cjlofficial\.org\//i.test(String(u || '')) ? String(u) : ''; }
+function linkTo(href, html) { href = safeHref(href); return href ? '<a class="site-link" href="' + escText(href) + '" target="_blank" rel="noopener">' + html + '</a>' : html; }
+function teamPageMap() {
+  const m = {};
+  (allBouts || []).forEach(b => { if (b.team1Page) m[b.team1] = b.team1Page; if (b.team2Page) m[b.team2] = b.team2Page; });
+  Object.values(matStates).forEach(s => { if (s && s.page1) m[s.school1] = s.page1; if (s && s.page2) m[s.school2] = s.page2; });
+  return m;
+}
+function teamLink(name, html) { return linkTo(teamPageMap()[name], html); }
 function connectMat(matId) {
   const sock = new WebSocket(RELAY_URL);
   sock.onopen = function() {
@@ -1112,7 +1132,7 @@ function isTbdTeam(name) {
 function teamCell(name, score, isWinner, isTbd) {
   return `
     <div class="bracket-team${isWinner ? ' winner' : ''}">
-      <span class="bracket-team-name${isWinner ? ' winner' : ''}${isTbd ? ' tbd' : ''}">${isTbd ? (window.CJLRR ? CJLRR.placeholderLabel(name) : 'TBD') : (name || '—')}</span>
+      <span class="bracket-team-name${isWinner ? ' winner' : ''}${isTbd ? ' tbd' : ''}">${isTbd ? (window.CJLRR ? CJLRR.placeholderLabel(name) : 'TBD') : teamLink(name, escText(name || '—'))}</span>
       ${score ? `<span class="bracket-team-score">${score}</span>` : ''}
     </div>
   `;
@@ -1176,7 +1196,8 @@ function renderBrackets() {
     const avail = Math.max(320, (container.clientWidth || 800) - 4);
     const W = Math.max(avail, L0.cols.length * 190), H = Math.round(Math.max(280, 50 + L0.total * 56));
     container.innerHTML = '<div class="bracket-scroll"><div class="br-lines" id="brLines" style="width:' + W + 'px;height:' + H + 'px"></div></div>';
-    CJLRR.drawBracket(document.getElementById('brLines'), allBouts, divName, side, { uniformNames: true });   // one size for every team name
+    const pages = teamPageMap();
+    CJLRR.drawBracket(document.getElementById('brLines'), allBouts, divName, side, { uniformNames: true, teamLink: t => safeHref(pages[t]) });   // one size for every team name
     return;
   }
 
@@ -1220,7 +1241,7 @@ function renderRoundRobinDivision(division) {
   const rrBouts = rounds.filter(r => r.label !== 'Final').reduce((a, r) => a.concat(r.bouts), []);
   const played = rrBouts.filter(b => b.status === 'Complete').length;
   const rows = table.map((t, i) => `<tr class="${i === 0 && t.wins > 0 ? 'lead' : ''}">
-      <td>${t.rank}</td><td class="l team">${esc(t.name)}</td><td>${t.wins}</td><td>${t.losses}</td>
+      <td>${t.rank}</td><td class="l team">${teamLink(t.name, esc(t.name))}</td><td>${t.wins}</td><td>${t.losses}</td>
       <td>${t.ptsFor}</td><td>${t.diff > 0 ? '+' : ''}${t.diff}</td></tr>`).join('');
   const champHtml = champ ? `<div class="bracket-champion rr-champion"><div class="trophy">🏆</div><div class="label">Champion</div><div class="name">${esc(champ)}</div></div>` : '';
   const roundsHtml = rounds.map(r => `
@@ -1294,19 +1315,19 @@ function render() {
       <div class="mat-bar">
         <div class="score-circle" style="background:var(--red);">${s.pts1||0}</div>
         <div class="side">
-          <div class="name">${escText(s.name1||'—')}</div>
-          <div class="school" style="border-bottom-color:${color1};">${escText(s.school1||'')}</div>
+          <div class="name">${linkTo(s.profile1, escText(s.name1||'—'))}</div>
+          <div class="school" style="border-bottom-color:${color1};">${linkTo(s.page1, escText(s.school1||''))}</div>
         </div>
-        <div class="team-col"><div class="team-label">${escText(s.short1 || s.school1 || 'Team')}</div><div class="team-score-circle" style="background:${color1};"><div class="team-pts">${s.teamPts1??0}</div></div></div>
+        <div class="team-col"><div class="team-label">${linkTo(s.page1, escText(s.short1 || s.school1 || 'Team'))}</div><div class="team-score-circle" style="background:${color1};"><div class="team-pts">${s.teamPts1??0}</div></div></div>
         <div class="timer-badge-wrapper">
           <div class="timer-info">Mat ${i}${matchOf ? ' · ' + matchOf : ''}</div>
           <div class="timer-badge">${timerStr}</div>
           ${modeLabel ? `<div class="mode-badge-under">${modeLabel}</div>` : ''}
         </div>
-        <div class="team-col"><div class="team-label">${escText(s.short2 || s.school2 || 'Team')}</div><div class="team-score-circle" style="background:${color2};"><div class="team-pts">${s.teamPts2??0}</div></div></div>
+        <div class="team-col"><div class="team-label">${linkTo(s.page2, escText(s.short2 || s.school2 || 'Team'))}</div><div class="team-score-circle" style="background:${color2};"><div class="team-pts">${s.teamPts2??0}</div></div></div>
         <div class="side right">
-          <div class="name">${escText(s.name2||'—')}</div>
-          <div class="school" style="border-bottom-color:${color2};">${escText(s.school2||'')}</div>
+          <div class="name">${linkTo(s.profile2, escText(s.name2||'—'))}</div>
+          <div class="school" style="border-bottom-color:${color2};">${linkTo(s.page2, escText(s.school2||''))}</div>
         </div>
         <div class="score-circle" style="background:var(--blue);">${s.pts2||0}</div>
       </div>
